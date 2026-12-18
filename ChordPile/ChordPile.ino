@@ -1,4 +1,4 @@
-/* ChordPile: ESP32 Dev Module, 5 x SSD1306 128x64 I2C, TCA9548A.
+/* ChordPile: ESP32 Dev Module or NodeMCU ESP8266, 5 x SSD1306, TCA9548A.
  * Libraries: Adafruit SSD1306, Adafruit GFX Library (incl. BusIO).
  * Short press: next menu field. Rotate: edit. Hold 700 ms: start/stop.
  * One chord per bar. Start or a timing/progression change restarts at bar 1.
@@ -7,12 +7,9 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include <esp_timer.h>
+#include "board_config.h"
 #include "timing.h"
 
-constexpr int SDA_PIN = 21, SCL_PIN = 22;
-constexpr int ENC_A = 32, ENC_B = 33, ENC_SW = 25;
-constexpr int BUZZER_PIN = 26; // Small passive piezo via 100-220 ohm resistor.
 constexpr bool USE_BUZZER = true;
 constexpr int ENCODER_DIRECTION = 1; // Set -1 to reverse rotation.
 constexpr int ENCODER_STEPS = 4; // Quadrature transitions per detent; often 2 or 4.
@@ -48,22 +45,30 @@ uint8_t flushCursor = 0;
 int progression = 0, rhythm = 0, field = 0;
 uint16_t bpm = 100;
 bool soundEnabled = true, running = false, redraw = true;
-uint64_t epochUs = 0, lastTick = UINT64_MAX;
+uint64_t elapsedUs = 0, lastTick = UINT64_MAX;
+uint32_t previousMicros = 0;
 bool lastFlash = false;
 Position pos = {0,0,0,0,false};
 
+#if defined(ARDUINO_ARCH_ESP32)
 portMUX_TYPE encoderMux = portMUX_INITIALIZER_UNLOCKED;
+#endif
 volatile int32_t encoderTransitions = 0;
 volatile uint8_t encoderPrevious = 0;
+// Mutable storage keeps the lookup in RAM for the ESP8266 interrupt handler.
+static volatile int8_t encoderTable[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
 
-void ARDUINO_ISR_ATTR encoderISR() {
+void CHORDPILE_ISR_ATTR encoderISR() {
   // Gray-code lookup rejects illegal transitions and cancels contact bounce.
-  static const int8_t table[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
+#if defined(ARDUINO_ARCH_ESP32)
   portENTER_CRITICAL_ISR(&encoderMux);
+#endif
   const uint8_t state = (digitalRead(ENC_A) << 1) | digitalRead(ENC_B);
-  encoderTransitions += table[(encoderPrevious << 2) | state];
+  encoderTransitions += encoderTable[(encoderPrevious << 2) | state];
   encoderPrevious = state;
+#if defined(ARDUINO_ARCH_ESP32)
   portEXIT_CRITICAL_ISR(&encoderMux);
+#endif
 }
 
 bool selectDisplay(uint8_t channel) {
@@ -77,7 +82,7 @@ bool devicePresent(uint8_t address) {
   return Wire.endTransmission() == 0;
 }
 
-void fatal(const char *message, int channel = -1) {
+void fatal(const char *message, int channel) {
   Serial.printf("ERROR: %s; channel=%d\n", message, channel);
   if (USE_BUZZER) noTone(BUZZER_PIN);
   // Deliberately halt rather than run with an incomplete chord display.
@@ -118,7 +123,8 @@ void flushOnePage() {
 }
 
 void resetTransport() {
-  epochUs = esp_timer_get_time();
+  previousMicros = micros();
+  elapsedUs = 0;
   lastTick = UINT64_MAX;
   pos = {0,0,0,0,false};
   if (USE_BUZZER) noTone(BUZZER_PIN);
@@ -128,7 +134,11 @@ void resetTransport() {
 void updateClock() {
   if (!running) return;
   const Rhythm &r = RHYTHMS[rhythm];
-  pos = positionAt(uint64_t(esp_timer_get_time()) - epochUs, bpm, r.beats, r.subdivisions);
+  const uint32_t now = micros();
+  // Unsigned subtraction yields the interval even across a micros() rollover.
+  elapsedUs += uint32_t(now - previousMicros);
+  previousMicros = now;
+  pos = positionAt(elapsedUs, bpm, r.beats, r.subdivisions);
   if (pos.tick != lastTick) {
     // After a stall, play the current tick only, never a burst of missed ticks.
     if (USE_BUZZER && soundEnabled) {
@@ -144,10 +154,18 @@ void updateClock() {
 
 void handleEncoder() {
   int32_t steps;
+#if defined(ARDUINO_ARCH_ESP32)
   portENTER_CRITICAL(&encoderMux);
+#else
+  noInterrupts();
+#endif
   steps = encoderTransitions / ENCODER_STEPS;
   encoderTransitions -= steps * ENCODER_STEPS;
+#if defined(ARDUINO_ARCH_ESP32)
   portEXIT_CRITICAL(&encoderMux);
+#else
+  interrupts();
+#endif
   steps *= ENCODER_DIRECTION;
   if (!steps) return;
   if (field == 0) {
@@ -233,14 +251,19 @@ void renderMenu() {
 void setup() {
   Serial.begin(115200);
   pinMode(ENC_A, INPUT_PULLUP); pinMode(ENC_B, INPUT_PULLUP);
-  pinMode(ENC_SW, INPUT_PULLUP);
+  pinMode(ENC_SW, BUTTON_PIN_MODE);
   encoderPrevious = (digitalRead(ENC_A) << 1) | digitalRead(ENC_B);
   attachInterrupt(digitalPinToInterrupt(ENC_A), encoderISR, CHANGE);
   attachInterrupt(digitalPinToInterrupt(ENC_B), encoderISR, CHANGE);
   if (USE_BUZZER) { pinMode(BUZZER_PIN, OUTPUT); digitalWrite(BUZZER_PIN, LOW); }
-  if (!Wire.begin(SDA_PIN, SCL_PIN, I2C_HZ)) fatal("I2C init failed");
+#if defined(ARDUINO_ARCH_ESP32)
+  if (!Wire.begin(SDA_PIN, SCL_PIN, I2C_HZ)) fatal("I2C init failed", -1);
   Wire.setTimeOut(20);
-  if (!devicePresent(MUX_ADDR)) fatal("TCA9548A not found at 0x70");
+#else
+  Wire.begin(SDA_PIN, SCL_PIN);
+  Wire.setClock(I2C_HZ);
+#endif
+  if (!devicePresent(MUX_ADDR)) fatal("TCA9548A not found at 0x70", -1);
   for (uint8_t i = 0; i < DISPLAY_COUNT; ++i) {
     if (!selectDisplay(i) || !devicePresent(OLED_ADDR)) fatal("OLED not found", i);
     if (!displays[i].begin(SSD1306_SWITCHCAPVCC, OLED_ADDR, false, false))
@@ -259,5 +282,5 @@ void loop() {
   updateClock();
   if (redraw) { renderChords(); renderMenu(); redraw = false; }
   flushOnePage();
-  delay(1); // Yield to ESP32 tasks; no blocking metronome delay.
+  delay(1); // Let the Arduino core service background work.
 }

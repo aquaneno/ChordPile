@@ -1,6 +1,7 @@
 # ChordPile – Akkordtrainer mit fünf OLEDs
 
-Arduino-Projekt für einen klassischen ESP32 DevKit / ESP32-WROOM-32.
+Arduino-Projekt für einen klassischen ESP32 DevKit mit ESP32-WROOM-32 oder
+einen NodeMCU mit ESP-12F (ESP8266). Ein Board steuert den gesamten Aufbau.
 Fünf SSD1306-I²C-Displays mit **128 × 64 Pixeln** zeigen vier Akkorde und ein
 Bedienmenü. Die OLEDs werden über einen TCA9548A getrennt angesprochen.
 SSD1306-SPI-Displays, SH1106-Displays und 128×32-Displays benötigen Anpassungen.
@@ -30,7 +31,7 @@ Swing-Rhythmus ist nicht implementiert.
 
 ## Teile
 
-- 1 × ESP32 DevKit mit ESP32-WROOM-32.
+- 1 × ESP32 DevKit mit ESP32-WROOM-32 oder NodeMCU mit ESP-12F (ESP8266).
 - 5 × SSD1306-OLED, I²C, 128×64, für 3,3-V-Versorgung geeignet.
 - 1 × TCA9548A-I²C-Multiplexer-Breakout.
 - 1 × mechanischer Quadratur-Drehencoder mit Taster, z. B. EC11/KY-040.
@@ -39,18 +40,20 @@ Swing-Rhythmus ist nicht implementiert.
 
 ## Verdrahtung
 
-Die Pinbezeichnungen gelten für das klassische ESP32 DevKit.
+| Anschluss | ESP32 DevKit | NodeMCU ESP8266 |
+|---|---|---|
+| TCA9548A SDA, Steuerseite | GPIO 21 | D2 / GPIO 4 |
+| TCA9548A SCL, Steuerseite | GPIO 22 | D1 / GPIO 5 |
+| TCA9548A VIN, OLED VCC und Encoder VCC | 3V3 | 3V3 |
+| Masse sämtlicher Bauteile | GND | GND |
+| Encoder A / CLK | GPIO 32 | D5 / GPIO 14 |
+| Encoder B / DT | GPIO 33 | D6 / GPIO 12 |
+| Encoder SW, Taster nach GND | GPIO 25 | D0 / GPIO 16 |
+| Passiver Piezo über 100–220 Ω, andere Seite nach GND | GPIO 26 | D7 / GPIO 13 |
 
-| ESP32 | Anschluss |
-|---|---|
-| GPIO 21 | TCA9548A SDA, Steuerseite |
-| GPIO 22 | TCA9548A SCL, Steuerseite |
-| 3V3 | TCA9548A VIN sowie VCC der fünf OLEDs und Encoder-Modul |
-| GND | Masse sämtlicher Bauteile |
-| GPIO 32 | Encoder A / CLK |
-| GPIO 33 | Encoder B / DT |
-| GPIO 25 | Encoder SW, Taster schaltet nach GND |
-| GPIO 26 | Über 100–220 Ω zum kleinen passiven Piezo; andere Seite GND |
+Der NodeMCU braucht am Tastereingang **D0 einen 10-kΩ-Pull-up nach 3,3 V**.
+Ein bereits vorhandener Pull-up auf dem 3,3-V-Encodermodul reicht aus.
+Am ESP32 verwendet der Sketch den internen Pull-up am Tastereingang.
 
 | TCA9548A-Ausgang | Display | OLED-Anschluss |
 |---|---|---|
@@ -73,25 +76,34 @@ untereinander verbinden. Kanäle 5–7 bleiben frei.
   vorhanden. Falls nicht, mit z. B. 4,7 kΩ beginnen. Bereits vorhandene
   Widerstände und die gesamte Buskapazität bei der Dimensionierung beachten.
 - Bei nacktem Encoder: gemeinsamer Anschluss und ein Tasteranschluss an GND;
-  die anderen an die genannten GPIOs. Interne GPIO-Pullups sind aktiviert.
+  die anderen an die genannten GPIOs. Die beiden Encoderleitungen A und B verwenden interne Pull-ups.
 - Encoder-Module mit 3,3 V speisen, damit ihre Pullups keine 5 V an GPIOs legen.
-- Die 3,3-V-Versorgung muss ESP32 **und fünf Displays** tragen können. Die
-  Belastbarkeit des konkreten DevKit-Reglers prüfen; bei Bedarf externen Regler
+- Die 3,3-V-Versorgung muss den Controller **und fünf Displays** tragen können. Die
+  Belastbarkeit des konkreten Boardreglers prüfen und bei Bedarf einen externen Regler
   einsetzen. Geregelte Ausgänge nicht unkontrolliert parallel verbinden.
 - Die direkte Piezo-Ansteuerung ist für einen kleinen kapazitiven Piezo gedacht.
   Für magnetische Buzzer oder Lautsprecher eine geeignete Treiberstufe verwenden.
 
 ## Arduino IDE
 
-1. ESP32-Boardpaket von **Espressif Systems** im Boardverwalter installieren.
-   Paket-URL bei Bedarf:
-   https://espressif.github.io/arduino-esp32/package_esp32_index.json
-2. Als Board **ESP32 Dev Module** und den passenden seriellen Port wählen.
+1. Im Boardverwalter das Paket für dein Board installieren. Die jeweilige URL
+   lässt sich unter **Datei → Voreinstellungen → Zusätzliche Boardverwalter-URLs** eintragen.
+
+   | Hardware | Boardpaket | Paket-URL |
+   |---|---|---|
+   | ESP32 DevKit | esp32 von Espressif Systems | https://espressif.github.io/arduino-esp32/package_esp32_index.json |
+   | NodeMCU ESP-12F | esp8266 von ESP8266 Community | https://arduino.esp8266.com/stable/package_esp8266com_index.json |
+
+2. Unter **Werkzeuge → Board** entweder **ESP32 Dev Module** oder
+   **NodeMCU 1.0 (ESP-12E Module)** auswählen. Der NodeMCU-Eintrag gilt auch
+   für ein NodeMCU-Board mit ESP-12F. Anschließend den seriellen Port wählen.
 3. Im Bibliotheksverwalter **Adafruit SSD1306** und **Adafruit GFX Library**
    installieren, einschließlich der angebotenen Abhängigkeit **Adafruit BusIO**.
-4. `ChordPile/ChordPile.ino` öffnen. Die Datei `timing.h` muss im selben
-   Sketchordner bleiben; die IDE zeigt sie als weiteren Tab an.
-5. Pins, OLED-Adresse und Encoder-Konstanten am Anfang des Sketches prüfen.
+4. `ChordPile/ChordPile.ino` öffnen. `timing.h` und `board_config.h` gehören
+   in denselben Sketchordner. Die Auswahl in der IDE legt automatisch den
+   passenden Pinsatz und die passenden Arduino-Schnittstellen fest.
+5. Bei abweichender Verdrahtung die Pins in `board_config.h` anpassen.
+   OLED-Adresse und Encoder-Konstanten stehen am Anfang von `ChordPile.ino`.
 6. Kompilieren und hochladen. Seriellen Monitor auf **115200 Baud** stellen.
 7. Zum Start den Encoderknopf mindestens 700 ms gedrückt halten.
 
@@ -124,7 +136,8 @@ deutschen `B`; frei gewählte Bezeichnungen sind ebenfalls möglich.
 
 ## Technik und Grenzen
 
-Die Uhr berechnet ihre Position aus der absoluten Mikrosekundenzeit des ESP32.
+Die Uhr summiert die tatsächlich vergangenen Mikrosekunden seit dem Start.
+Die Zeitrechnung berücksichtigt den Überlauf von `micros()` auf beiden Boards.
 Es werden keine gerundeten Wartezeiten aufsummiert; dadurch entsteht keine
 fortschreitende Tempoabweichung durch Displaytransfers. Bei Verzögerungen springt
 die Anzeige auf die richtige aktuelle Position, statt verpasste Klicks nachzuholen.
@@ -137,7 +150,7 @@ wäre ein separater Audio-/Timerpfad nötig. WLAN und Bluetooth werden nicht ben
 
 Beim Booten werden Multiplexer und alle fünf Displayadressen geprüft. Bei einem
 fehlenden Display oder einem späteren I²C-Schreibfehler hält das Programm an und
-meldet den Fehler seriell. Nach Beheben der Ursache ESP32 neu starten.
+meldet den Fehler seriell. Nach Beheben der Ursache das Board neu starten.
 
 ## Fehlersuche
 
@@ -165,9 +178,8 @@ g++ -std=c++11 -Wall -Wextra -Werror tests/timing_test.cpp -o /tmp/chordpile-tim
 /tmp/chordpile-timing-test
 ```
 
-Ein vollständiger Build gegen das ESP32-Boardpaket und ein Test an echter Hardware
-konnten in dieser Umgebung nicht durchgeführt werden. Pinbelegung und
-Encoder-Rastung müssen am konkreten Aufbau geprüft werden.
+Für die Hardwareprüfung zuerst kontrollieren, ob alle fünf Displays erkannt
+werden. Danach Drehencoder, Taster, Akkordwechsel und Piezo testen.
 
 ## Primärquellen
 
@@ -177,5 +189,8 @@ Encoder-Rastung müssen am konkreten Aufbau geprüft werden.
   https://adafruit.github.io/Adafruit_SSD1306/html/class_adafruit___s_s_d1306.html
 - ESP32 Wire/I²C:
   https://docs.espressif.com/projects/arduino-esp32/en/latest/api/i2c.html
+- NodeMCU-Board und ESP8266-GPIO:
+  https://arduino-esp8266.readthedocs.io/en/stable/boards.html
+  https://arduino-esp8266.readthedocs.io/en/stable/reference.html
 - ESP32 Arduino `tone()`-Implementierung:
   https://github.com/espressif/arduino-esp32/blob/master/cores/esp32/Tone.cpp
