@@ -1,4 +1,4 @@
-/* ChordPile: ESP32 Dev Module or NodeMCU ESP8266, 5 x SSD1306, TCA9548A.
+/* ChordPile: ESP32, ESP32-C3 or NodeMCU ESP8266, 5 x SSD1306, TCA9548A.
  * Libraries: Adafruit SSD1306, Adafruit GFX Library (incl. BusIO).
  * Short press: next menu field. Rotate: edit. Hold 700 ms: start/stop.
  * One chord per bar. Start or a timing/progression change restarts at bar 1.

@@ -1,11 +1,11 @@
 # ChordPile – Akkordtrainer mit fünf OLEDs
 
-Arduino-Projekt für einen klassischen ESP32 DevKit mit ESP32-WROOM-32 oder
-einen NodeMCU mit ESP-12F (ESP8266). Ein Board steuert den gesamten Aufbau.
+Arduino-Projekt für ESP32 DevKit (ESP32-WROOM-32), ESP32-C3 SuperMini und
+NodeMCU mit ESP-12F (ESP8266). Ein Board steuert den gesamten Aufbau.
 Fünf SSD1306-I²C-Displays mit **128 × 64 Pixeln** zeigen vier Akkorde und ein
 Bedienmenü. Die OLEDs werden über einen TCA9548A getrennt angesprochen.
 SSD1306-SPI-Displays, SH1106-Displays und 128×32-Displays benötigen Anpassungen.
-Für einen ESP32-C3 oder ESP32-S3 müssen insbesondere die Pins geändert werden.
+Für andere Boardlayouts die Pinbelegung anhand des jeweiligen Boards prüfen.
 
 ## Funktionsumfang
 
@@ -31,7 +31,7 @@ Swing-Rhythmus ist nicht implementiert.
 
 ## Teile
 
-- 1 × ESP32 DevKit mit ESP32-WROOM-32 oder NodeMCU mit ESP-12F (ESP8266).
+- 1 × ESP32 DevKit (ESP32-WROOM-32), ESP32-C3 SuperMini oder NodeMCU (ESP-12F).
 - 5 × SSD1306-OLED, I²C, 128×64, für 3,3-V-Versorgung geeignet.
 - 1 × TCA9548A-I²C-Multiplexer-Breakout.
 - 1 × mechanischer Quadratur-Drehencoder mit Taster, z. B. EC11/KY-040.
@@ -40,20 +40,21 @@ Swing-Rhythmus ist nicht implementiert.
 
 ## Verdrahtung
 
-| Anschluss | ESP32 DevKit | NodeMCU ESP8266 |
-|---|---|---|
-| TCA9548A SDA, Steuerseite | GPIO 21 | D2 / GPIO 4 |
-| TCA9548A SCL, Steuerseite | GPIO 22 | D1 / GPIO 5 |
-| TCA9548A VIN, OLED VCC und Encoder VCC | 3V3 | 3V3 |
-| Masse sämtlicher Bauteile | GND | GND |
-| Encoder A / CLK | GPIO 32 | D5 / GPIO 14 |
-| Encoder B / DT | GPIO 33 | D6 / GPIO 12 |
-| Encoder SW, Taster nach GND | GPIO 25 | D0 / GPIO 16 |
-| Passiver Piezo über 100–220 Ω, andere Seite nach GND | GPIO 26 | D7 / GPIO 13 |
+| Anschluss | ESP32 DevKit | ESP32-C3 SuperMini | NodeMCU ESP8266 |
+|---|---|---|---|
+| TCA9548A SDA, Steuerseite | GPIO 21 | GPIO 4 | D2 / GPIO 4 |
+| TCA9548A SCL, Steuerseite | GPIO 22 | GPIO 5 | D1 / GPIO 5 |
+| TCA9548A VIN, OLED VCC und Encoder VCC | 3V3 | 3V3 | 3V3 |
+| Masse sämtlicher Bauteile | GND | GND | GND |
+| Encoder A / CLK | GPIO 32 | GPIO 6 | D5 / GPIO 14 |
+| Encoder B / DT | GPIO 33 | GPIO 7 | D6 / GPIO 12 |
+| Encoder SW, Taster nach GND | GPIO 25 | GPIO 3 | D0 / GPIO 16 |
+| Passiver Piezo über 100–220 Ω, andere Seite nach GND | GPIO 26 | GPIO 10 | D7 / GPIO 13 |
 
 Der NodeMCU braucht am Tastereingang **D0 einen 10-kΩ-Pull-up nach 3,3 V**.
 Ein bereits vorhandener Pull-up auf dem 3,3-V-Encodermodul reicht aus.
-Am ESP32 verwendet der Sketch den internen Pull-up am Tastereingang.
+Am ESP32 und ESP32-C3 verwendet der Sketch den internen Pull-up am Tastereingang.
+Beim C3 bleiben die Boot-Pins GPIO 2, 8 und 9 sowie USB an GPIO 18 und 19 frei.
 
 | TCA9548A-Ausgang | Display | OLED-Anschluss |
 |---|---|---|
@@ -91,12 +92,14 @@ untereinander verbinden. Kanäle 5–7 bleiben frei.
 
    | Hardware | Boardpaket | Paket-URL |
    |---|---|---|
-   | ESP32 DevKit | esp32 von Espressif Systems | https://espressif.github.io/arduino-esp32/package_esp32_index.json |
+   | ESP32 DevKit oder ESP32-C3 SuperMini | esp32 von Espressif Systems | https://espressif.github.io/arduino-esp32/package_esp32_index.json |
    | NodeMCU ESP-12F | esp8266 von ESP8266 Community | https://arduino.esp8266.com/stable/package_esp8266com_index.json |
 
-2. Unter **Werkzeuge → Board** entweder **ESP32 Dev Module** oder
-   **NodeMCU 1.0 (ESP-12E Module)** auswählen. Der NodeMCU-Eintrag gilt auch
-   für ein NodeMCU-Board mit ESP-12F. Anschließend den seriellen Port wählen.
+2. Unter **Werkzeuge → Board** das passende Board auswählen:
+   **ESP32 Dev Module**, **ESP32C3 Dev Module** für den SuperMini oder
+   **NodeMCU 1.0 (ESP-12E Module)** für den NodeMCU mit ESP-12F.
+   Beim SuperMini für serielle Meldungen über den nativen USB-Anschluss
+   **USB CDC On Boot → Enabled** einstellen. Anschließend den Port wählen.
 3. Im Bibliotheksverwalter **Adafruit SSD1306** und **Adafruit GFX Library**
    installieren, einschließlich der angebotenen Abhängigkeit **Adafruit BusIO**.
 4. `ChordPile/ChordPile.ino` öffnen. `timing.h` und `board_config.h` gehören
@@ -137,7 +140,7 @@ deutschen `B`; frei gewählte Bezeichnungen sind ebenfalls möglich.
 ## Technik und Grenzen
 
 Die Uhr summiert die tatsächlich vergangenen Mikrosekunden seit dem Start.
-Die Zeitrechnung berücksichtigt den Überlauf von `micros()` auf beiden Boards.
+Die Zeitrechnung berücksichtigt den Überlauf von `micros()` auf allen drei Boards.
 Es werden keine gerundeten Wartezeiten aufsummiert; dadurch entsteht keine
 fortschreitende Tempoabweichung durch Displaytransfers. Bei Verzögerungen springt
 die Anzeige auf die richtige aktuelle Position, statt verpasste Klicks nachzuholen.
@@ -189,6 +192,8 @@ werden. Danach Drehencoder, Taster, Akkordwechsel und Piezo testen.
   https://adafruit.github.io/Adafruit_SSD1306/html/class_adafruit___s_s_d1306.html
 - ESP32 Wire/I²C:
   https://docs.espressif.com/projects/arduino-esp32/en/latest/api/i2c.html
+- ESP32-C3 GPIO und Boot-Pins:
+  https://docs.espressif.com/projects/esp-idf/en/stable/esp32c3/api-reference/peripherals/gpio.html
 - NodeMCU-Board und ESP8266-GPIO:
   https://arduino-esp8266.readthedocs.io/en/stable/boards.html
   https://arduino-esp8266.readthedocs.io/en/stable/reference.html
